@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nomi Run">
+<meta name="theme-color" content="#B5492F">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Nomi Run</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#B5492F}
+body{font-family:-apple-system,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+button{font:inherit;cursor:pointer;color:inherit;-webkit-appearance:none}
+/* Tema: claro por defecto, oscuro con el sistema */
+:root{--fondo:#F4F7F4;--superficie:#FFFFFF;--tinta:#13201A;--gris:#5C6B63;--pasto:#1E7A46;--tartan:#B5492F;--electrico:#1F4DFF;--on:#FFFFFF}
+@media (prefers-color-scheme:dark){:root{--fondo:#0F1712;--superficie:#18231C;--tinta:#FFFFFF;--gris:#9AA89F;--pasto:#4CC27F;--tartan:#E0775B;--electrico:#6B8CFF;--on:#0F1712}}
+#app{width:100%;max-width:430px;height:100%;margin:0 auto;display:flex;flex-direction:column;position:relative;overflow:hidden;padding:calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 20px);background:var(--fondo);color:var(--tinta)}
+#app[data-fase=calentar],#app[data-fase=enfria]{background:var(--tartan);color:var(--on)}
+#app[data-fase=trota]{background:var(--electrico);color:var(--on)}
+#app[data-fase=camina]{background:var(--pasto);color:var(--on)}
+#app[data-fase=portada]{background:#B5492F;color:#FFFFFF}
+.num{font-size:56px;font-weight:800;font-stretch:condensed;font-variant-numeric:tabular-nums;line-height:1}
+h1{margin:0;font-size:36px;font-weight:800;font-stretch:condensed;line-height:1.1}
+p{margin:0}
+.opt{flex:1;height:112px;border-radius:16px;border:2px solid var(--gris);background:var(--superficie);color:var(--tinta);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.opt[data-sel=true]{background:var(--tinta);color:var(--fondo);border-color:var(--tinta)}
+.btn-main{width:100%;height:64px;border:0;border-radius:16px;background:var(--pasto);color:var(--on);font-size:19px;font-weight:700}
+.btn-ln{flex:1;height:64px;border-radius:16px;border:2px solid var(--on);background:transparent;color:var(--on);font-size:19px;font-weight:700}
+.btn-sec{flex:1;height:56px;border-radius:14px;border:2px solid var(--tinta);background:transparent;color:var(--tinta);font-size:17px;font-weight:700}
+.btn-prim{flex:1;height:56px;border-radius:14px;border:0;background:var(--tinta);color:var(--fondo);font-size:17px;font-weight:700}
+.tab{flex:1;height:48px;border:0;background:transparent;color:var(--gris);font-size:16px;font-weight:600}
+.tab[data-sel=true]{color:var(--tinta);box-shadow:inset 0 -3px 0 var(--tinta)}
+.enlace{border:0;background:transparent;color:var(--tinta);text-decoration:underline;font-size:15px;padding:6px 0}
+.seg{flex:1 1 0;height:8px;border-radius:4px;box-shadow:inset 0 0 0 2px var(--on)}
+.seg[data-estado=hecho]{background:var(--on)}
+.seg[data-estado=actual]{background:var(--on);opacity:.45}
+.lane{position:relative;display:flex;justify-content:space-between;align-items:center;height:20px}
+.linea{position:absolute;left:0;right:0;top:9px;height:2px;background:var(--gris)}
+.marca{position:relative;width:10px;height:10px;border-radius:50%;box-sizing:border-box;border:2px solid var(--gris);background:var(--fondo)}
+.marca[data-hecha=true]{background:var(--tinta);border-color:var(--tinta)}
+.logro{display:flex;flex-direction:column;gap:2px}
+.nom{font-size:17px;font-weight:700;color:var(--gris)}
+.logro[data-ganado=true] .nom{color:var(--tinta)}
+.cond{font-size:15px;color:var(--gris)}
+.fila{display:flex;justify-content:space-between;align-items:center;font-size:17px;padding:10px 0;border-bottom:1px solid var(--gris)}
+.sec{font-size:15px;font-weight:700;color:var(--gris)}
+.hoja{position:absolute;left:0;right:0;bottom:0;background:var(--superficie);color:var(--tinta);border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:8px;box-shadow:0 -2px 0 var(--gris)}
+.fila-btns{display:flex;gap:12px}
+.grow{flex:1}
+.tarjeta{position:relative;width:100%;max-width:342px;aspect-ratio:9/16;background:#B5492F;color:#FFFFFF;border-radius:16px;overflow:hidden}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+/* ---------- Constantes y utilidades ---------- */
+const LS = 'nomi-run-v1';
+const DAY = 864e5;
+const RAPIDO = location.hash.includes('rapido') ? 10 : 1;
+const $app = document.getElementById('app');
+const hoyLabel = () => new Date().toLocaleDateString('es-CL', { day: 'numeric', month: 'short' }).replace('.', '');
+
+function cargar() { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { return {}; } }
+function guardar() { try { localStorage.setItem(LS, JSON.stringify({ historial: S.historial, nivel: S.nivel, permiso: S.permiso })); } catch (e) {} }
+
+/* ---------- Estado ---------- */
+const guardado = cargar();
+const S = Object.assign({
+  pantalla: 'portada', nivel: 'volver', minutos: 20,
+  bloque: 0, restanteMs: 0, pausada: false, confirmar: false, pideDescarte: false,
+  fin: false, parcial: false, minHechos: 0, kmHechos: null, logroNuevo: null,
+  permiso: null, pidePermiso: false, historial: [],
+  fz: 0, fzDesc: false, fzMs: 30000, fzTerminada: false, fzPausada: false,
+  ruta: [], metros: 0,
+}, guardado);
+S.pantalla = 'portada';
+S.pausada = false; S.confirmar = false; S.pideDescarte = false; S.pidePermiso = false;
+
+/* ---------- Plan y progresión (igual que el prototipo) ---------- */
+function stage(nivel, hechas) { return Math.min(1, (hechas + (nivel === 'retomar' ? 7 : 0)) / 23); }
+function plan(min, nivel, hechas) {
+  const g = stage(nivel, hechas);
+  const M = min - 10;
+  const span = M > 20 ? 27.5 : 7.5;
+  const Lmin = 2.5 + span * g;
+  const n = Math.max(1, Math.round(M / Lmin));
+  const L = (M * 60000) / n;
+  const s = 0.4 + 0.6 * g;
+  let T = Math.round((L * s) / 15000) * 15000;
+  T = Math.min(L, Math.max(15000, T));
+  let C = L - T;
+  if (C < 15000) { T = L; C = 0; }
+  const b = [{ f: 'calentar', ms: 300000 }];
+  for (let i = 0; i < n; i++) { b.push({ f: 'trota', ms: T }); if (C > 0) b.push({ f: 'camina', ms: C }); }
+  b.push({ f: 'enfria', ms: 300000 });
+  return b;
+}
+function dur(ms) {
+  const sec = Math.round(ms / 1000), m = Math.floor(sec / 60), r = sec % 60;
+  if (m && r) return `${m} min ${r} s`;
+  if (m) return `${m} min`;
+  return `${r} s`;
+}
+function textoSesion(min, nivel, hechas) {
+  const p = plan(min, nivel, hechas);
+  const tr = p.filter((b) => b.f === 'trota'), ca = p.find((b) => b.f === 'camina');
+  if (ca) return `5 min caminando · ${tr.length} × (${dur(tr[0].ms)} trotando + ${dur(ca.ms)} caminando) · 5 min caminando`;
+  return `5 min caminando · ${tr.length} × ${dur(tr[0].ms)} trotando · 5 min caminando`;
+}
+function nombreFase(f) { return { calentar: 'Calienta', trota: 'Trota', camina: 'Camina', enfria: 'Enfría' }[f] || ''; }
+function descr(b) { return b.f === 'trota' || b.f === 'camina' ? `${b.f} ${dur(b.ms)}` : 'camina 5 min'; }
+function fmt(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
+
+const EJERCICIOS = [
+  { n: 'Respiración con suelo pélvico', d: 'Inhala dejando que el abdomen se expanda. Al exhalar, aprieta suavemente el suelo pélvico.' },
+  { n: 'Puente de glúteos a una pierna', d: 'Acostada, rodillas dobladas. Sube la pelvis con un pie y baja controlado. Sin arquear la espalda.' },
+  { n: 'Zancada', d: 'Da un paso largo al frente y baja la rodilla de atrás sin tocar el suelo. Alterna piernas.' },
+  { n: 'Subida a escalón', d: 'Sube a un escalón firme con una pierna, pon el pie completo y baja despacio. Alterna.' },
+  { n: 'Elevación de talones a una pierna', d: 'De pie, apoyada en una pared, sube sobre una pierna y baja lento. Alterna.' },
+  { n: 'Muerto (dead bug)', d: 'Acostada, brazos y piernas arriba. Baja un brazo y la pierna contraria sin arquear la espalda. Alterna.' },
+  { n: 'Pájaro-perro con pausa', d: 'En cuatro apoyos, estira un brazo y la pierna contraria, pausa 2 segundos y cambia.' },
+  { n: 'Plancha lateral con rodilla', d: 'De lado, apoyada en antebrazo y rodilla, levanta la cadera y mantén la línea del cuerpo.' },
+];
+
+/* ---------- Historial y logros ---------- */
+function diasDesdeUltima() {
+  if (!S.historial.length) return 0;
+  const ult = Math.max(...S.historial.map((h) => h.t || 0));
+  return ult ? Math.floor((Date.now() - ult) / DAY) : 0;
+}
+function logros() {
+  const h = S.historial, hechas = h.length;
+  const km = (x) => parseFloat(String(x.km).replace(',', '.')) || 0;
+  const ts = h.map((x) => x.t || 0).sort((a, b) => a - b);
+  const constante = ts.some((_, i) => i + 2 < ts.length && ts[i + 2] - ts[i] <= 7 * DAY);
+  return [
+    { nombre: 'Volví', condicion: 'Completa tu primera sesión.', ganado: hechas >= 1 },
+    { nombre: 'Constante', condicion: 'Completa 3 sesiones en una misma semana.', ganado: constante },
+    { nombre: 'Primer kilómetro', condicion: 'Suma 1 km en una sola sesión.', ganado: h.some((x) => km(x) >= 1) },
+    { nombre: '10 minutos seguidos', condicion: 'Trota 10 minutos sin caminar.', ganado: h.some((x) => (x.tr || 0) >= 10) },
+    { nombre: 'Mitad del camino', condicion: 'Llega a la mitad del plan.', ganado: hechas >= 12 },
+    { nombre: '5K', condicion: 'Trota 30 minutos seguidos o 5 km.', ganado: h.some((x) => (x.tr || 0) >= 30 || km(x) >= 5) },
+  ];
+}
+
+/* ---------- GPS (solo en primer plano en iOS) ---------- */
+let watchId = null, wakeLock = null;
+function haversine(a, b) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function iniciarGPS() {
+  S.ruta = []; S.metros = 0;
+  if (!navigator.geolocation || S.permiso !== true) return;
+  watchId = navigator.geolocation.watchPosition((p) => {
+    if (p.coords.accuracy > 30) return;
+    const q = { lat: p.coords.latitude, lon: p.coords.longitude };
+    if (S.ruta.length) {
+      const d = haversine(S.ruta[S.ruta.length - 1], q);
+      if (d < 2 || d > 200) return;
+      S.metros += d;
+    }
+    S.ruta.push(q);
+    render();
+  }, () => {}, { enableHighAccuracy: true, maximumAge: 2000 });
+}
+function detenerGPS() { if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; } }
+async function pantallaActiva(on) {
+  try {
+    if (on && 'wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+    if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) {}
+}
+function hablar(txt) {
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(txt); u.lang = 'es-CL'; speechSynthesis.speak(u);
+}
+const VOZ = { calentar: 'Calienta caminando, 5 minutos.', trota: 'Trota.', camina: 'Camina.', enfria: 'Camina.' };
+
+/* ---------- Acciones de sesión ---------- */
+function resetSesion() {
+  S.bloque = 0; S.restanteMs = 0; S.pausada = false; S.confirmar = false; S.pideDescarte = false;
+  S.fin = false; S.parcial = false; S.kmHechos = null; S.logroNuevo = null; S.ruta = []; S.metros = 0;
+}
+function empezarSesion() {
+  const p = plan(S.minutos, S.nivel, S.historial.length);
+  resetSesion();
+  S.pantalla = 'sesion'; S.restanteMs = p[0].ms;
+  iniciarGPS(); pantallaActiva(true); hablar(VOZ.calentar);
+}
+function finSesion(parcial) {
+  const p = plan(S.minutos, S.nivel, S.historial.length);
+  const total = p.reduce((a, b) => a + b.ms, 0);
+  const hechoMs = p.slice(0, S.bloque).reduce((a, b) => a + b.ms, 0) + (p[S.bloque] ? p[S.bloque].ms - S.restanteMs : 0);
+  const min = Math.round(hechoMs / 60000);
+  const trMax = Math.max(0, ...p.slice(0, S.bloque + 1).filter((b) => b.f === 'trota').map((b) => b.ms));
+  const tr = Math.round(trMax / 6000) / 10;
+  detenerGPS(); pantallaActiva(false);
+  const km = S.permiso === true && S.metros > 0 ? (S.metros / 1000).toFixed(1).replace('.', ',') : null;
+  S.fin = true; S.parcial = parcial; S.restanteMs = 0; S.confirmar = false;
+  S.minHechos = min; S.kmHechos = km; S.logroNuevo = S.historial.length === 0 ? 'Volví' : null;
+  S.historial.unshift({ t: Date.now(), fecha: hoyLabel(), min, km: km ?? '—', tr });
+  guardar();
+  hablar('Terminaste. Buena, Vale.');
+}
+function tickSesion() {
+  if (S.pantalla !== 'sesion' || S.pausada || S.confirmar || S.fin) return;
+  const paso = 200 * RAPIDO;
+  const ms = S.restanteMs - paso;
+  if (ms > 0) { S.restanteMs = ms; return; }
+  const p = plan(S.minutos, S.nivel, S.historial.length);
+  const sig = S.bloque + 1;
+  if (sig >= p.length) finSesion(false);
+  else { S.bloque = sig; S.restanteMs = p[sig].ms + ms; hablar(VOZ[p[sig].f]); }
+}
+function tickFuerza() {
+  if (S.pantalla !== 'fuerza' || S.fzTerminada || S.fzPausada) return;
+  const ms = S.fzMs - 200 * RAPIDO;
+  if (ms > 0) { S.fzMs = ms; return; }
+  if (!S.fzDesc) {
+    if (S.fz === EJERCICIOS.length - 1) { S.fzTerminada = true; S.fzMs = 0; }
+    else { S.fzDesc = true; S.fzMs = 10000 + ms; }
+  } else { S.fzDesc = false; S.fz += 1; S.fzMs = 30000 + ms; }
+}
+setInterval(() => { tickSesion(); tickFuerza(); render(); }, 200);
+
+/* ---------- Tarjeta para compartir (imagen) ---------- */
+function trazarRuta(ruta, x0, y0, w, h, pad) {
+  if (ruta.length < 2) return '';
+  const lats = ruta.map((p) => p.lat), lons = ruta.map((p) => p.lon);
+  const minLat = Math.min(...lats), maxLat = Math.max(...lats), minLon = Math.min(...lons), maxLon = Math.max(...lons);
+  const sx = (w - 2 * pad) / Math.max(1e-9, maxLon - minLon), sy = (h - 2 * pad) / Math.max(1e-9, maxLat - minLat);
+  const k = Math.min(sx, sy);
+  return ruta.map((p, i) => `${i ? 'L' : 'M'}${(x0 + pad + (p.lon - minLon) * k).toFixed(1)} ${(y0 + h - pad - (p.lat - minLat) * k).toFixed(1)}`).join(' ');
+}
+function mapaSvg(w, h, stroke, sw) {
+  const d = trazarRuta(S.ruta, 0, 0, w, h, 24);
+  return d ? `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" aria-hidden="true"><path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/></svg>` : '';
+}
+function compartirTarjeta() {
+  const W = 1080, H = 1920, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#B5492F'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#FFFFFF';
+  g.fillRect(0, 620, W, 8); g.fillRect(0, 1180, W, 8);
+  const d = trazarRuta(S.ruta, 120, 500, 840, 760, 60);
+  if (d) { const p = new Path2D(d); g.strokeStyle = '#FFFFFF'; g.lineWidth = 22; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(p); }
+  g.fillStyle = '#FFFFFF';
+  g.font = '600 48px -apple-system, system-ui, sans-serif';
+  g.fillText(`${hoyLabel()} · Sesión ${S.historial.length} de 24`, 100, 200);
+  if (S.historial.length === 1) g.fillText('Logro del día: Volví', 100, 270);
+  g.font = '800 300px -apple-system, system-ui, sans-serif';
+  g.fillText(String(S.minHechos), 100, 1700);
+  g.font = '700 60px -apple-system, system-ui, sans-serif';
+  g.fillText('min', 100 + g.measureText(String(S.minHechos)).width + 30, 1700);
+  if (S.kmHechos) {
+    g.font = '800 300px -apple-system, system-ui, sans-serif';
+    g.fillText(S.kmHechos, 620, 1700);
+    g.font = '700 60px -apple-system, system-ui, sans-serif';
+    g.fillText('km', 620 + g.measureText(S.kmHechos).width + 30, 1700);
+  }
+  g.font = '700 56px -apple-system, system-ui, sans-serif';
+  g.fillText('Nomi Run', 100, 1820);
+  c.toBlob((blob) => {
+    const file = new File([blob], 'nomi-run.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'Nomi Run' }).catch(() => {});
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'nomi-run.png'; a.click();
+    }
+  }, 'image/png');
+}
+
+/* ---------- Acciones ---------- */
+const A = {
+  entrar() { S.pantalla = 'hoy'; },
+  irHoy() { S.pantalla = 'hoy'; },
+  irAvance() { S.pantalla = 'avance'; },
+  irTarjeta() { S.pantalla = 'tarjeta'; },
+  volverResumen() { S.pantalla = 'sesion'; },
+  volverHoy() { resetSesion(); S.pantalla = 'hoy'; },
+  elegir(v) { S.minutos = Number(v); },
+  nivel(v) { S.nivel = v; guardar(); },
+  empezar() { if (S.permiso === null) { S.pidePermiso = true; return; } empezarSesion(); },
+  permitir() {
+    S.permiso = true; S.pidePermiso = false; guardar();
+    if (navigator.geolocation) navigator.geolocation.getCurrentPosition(() => {}, () => {}, { enableHighAccuracy: true });
+    empezarSesion();
+  },
+  ahoraNo() { S.permiso = false; S.pidePermiso = false; guardar(); empezarSesion(); },
+  pausar() { S.pausada = !S.pausada; },
+  pedirFin() { S.confirmar = true; S.pideDescarte = false; },
+  seguir() { S.confirmar = false; },
+  pedirDescarte() { S.pideDescarte = true; },
+  cancelarDescarte() { S.pideDescarte = false; },
+  descartar() { detenerGPS(); pantallaActiva(false); resetSesion(); S.pantalla = 'hoy'; speechSynthesis && speechSynthesis.cancel(); },
+  terminarSesion() { finSesion(true); },
+  irFuerza() { S.pantalla = 'fuerza'; S.fz = 0; S.fzDesc = false; S.fzMs = 30000; S.fzTerminada = false; S.fzPausada = false; },
+  fzPausar() { S.fzPausada = !S.fzPausada; },
+  compartir() { compartirTarjeta(); },
+  borrar(v) { S.historial.splice(Number(v), 1); guardar(); },
+  borrarTodo() { S.historial = []; guardar(); },
+  datosPrueba() {
+    const hoy = Date.now();
+    S.historial = [12, 10, 8, 5, 3, 1].map((d, i) => ({ t: hoy - d * DAY, fecha: `${d} dic`, min: [20, 15, 20, 20, 15, 15][i], km: ['2,0', '1,4', '1,8', '1,6', '1,2', '1,0'][i], tr: [2.8, 2.5, 2.2, 2.0, 1.5, 1.2][i] }));
+    guardar();
+  },
+};
+$app.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-a]');
+  if (!b || !A[b.dataset.a]) return;
+  A[b.dataset.a](b.dataset.v);
+  render();
+});
+
+/* ---------- Vistas ---------- */
+function vistaPortada() {
+  return `<div style="position:absolute;left:-24px;right:-24px;top:-80px;bottom:-40px;pointer-events:none"><div style="position:absolute;left:0;right:0;top:200px;height:3px;background:#FFFFFF"></div><div style="position:absolute;left:0;right:0;top:260px;height:3px;background:#FFFFFF"></div></div>
+  <div style="flex:1"></div>
+  <h1 style="font-size:64px;line-height:1;color:#FFFFFF">Nomi Run</h1>
+  <p style="margin-top:16px;font-size:19px;line-height:1.5;color:#FFFFFF">Para volver a correr después del posparto, a tu ritmo.</p>
+  <button class="btn-main" data-a="entrar" style="margin-top:32px;background:#FFFFFF;color:#B5492F">Entrar</button>`;
+}
+function vistaHoy() {
+  const hechas = S.historial.length, dias = diasDesdeUltima();
+  const opciones = (hechas >= 19 ? [15, 20, 30, 40] : [15, 20, 30]).map((m) =>
+    `<button class="opt" data-sel="${S.minutos === m}" data-a="elegir" data-v="${m}"><span class="num">${m}</span><span style="font-size:17px;font-weight:600">min</span></button>`).join('');
+  return `<h1>¿Cuánto tiempo tienes?</h1>
+  ${hechas && dias >= 7 ? `<p style="margin-top:12px;font-size:17px;line-height:1.5">Hace ${dias} días de tu última sesión. Hoy partimos un poco más suave.</p>` : ''}
+  <div style="display:flex;gap:12px;margin-top:32px">${opciones}</div>
+  <p style="margin-top:28px;font-size:17px;line-height:1.5">${textoSesion(S.minutos, S.nivel, hechas)}</p>
+  ${hechas === 0 ? `<div style="display:flex;flex-direction:column;gap:8px;margin-top:24px">
+    <p class="sec">Nivel de inicio</p>
+    <div style="display:flex;gap:8px">
+      <button class="tab" data-sel="${S.nivel === 'volver'}" data-a="nivel" data-v="volver">Volver a correr</button>
+      <button class="tab" data-sel="${S.nivel === 'retomar'}" data-a="nivel" data-v="retomar">Retomar</button>
+    </div>
+    <p class="cond">El plan parte suave. Retomar trota un poco más desde el inicio.</p></div>` : ''}
+  <div class="grow"></div>
+  <button class="btn-main" data-a="empezar">Empezar</button>
+  <nav style="display:flex;gap:8px;margin-top:20px"><button class="tab" data-sel="true" data-a="irHoy">Hoy</button><button class="tab" data-sel="false" data-a="irAvance">Avance</button></nav>
+  ${S.pidePermiso ? `<div class="hoja"><p style="font-size:20px;font-weight:700">Permiso de ubicación</p><p style="font-size:16px;line-height:1.4">Para medir la distancia y dibujar tu recorrido.</p>
+    <div class="fila-btns" style="margin-top:12px"><button class="btn-sec" data-a="ahoraNo">Ahora no</button><button class="btn-prim" data-a="permitir">Permitir</button></div></div>` : ''}`;
+}
+function vistaSesion() {
+  const p = plan(S.minutos, S.nivel, S.historial.length);
+  const b = p[Math.min(S.bloque, p.length - 1)], sig = p[S.bloque + 1];
+  const seg = Math.ceil(S.restanteMs / 1000);
+  const tiempo = `${String(Math.floor(seg / 60)).padStart(2, '0')}:${String(seg % 60).padStart(2, '0')}`;
+  const barras = p.map((x, i) => `<div class="seg" data-estado="${S.fin || i < S.bloque ? 'hecho' : i === S.bloque ? 'actual' : 'pendiente'}" style="flex-grow:${x.ms}"></div>`).join('');
+  return `<p style="font-size:22px;font-weight:700;text-align:center">${nombreFase(b.f)}</p>
+  <div class="grow" style="display:flex;flex-direction:column;align-items:center;justify-content:center">
+    <div class="num" style="font-size:168px;letter-spacing:-2px">${tiempo}</div>
+    <p style="margin-top:24px;font-size:22px;font-weight:600">${sig ? 'Después: ' + descr(sig) : 'Después: terminas'}</p>
+  </div>
+  <div style="display:flex;gap:4px;margin-bottom:24px">${barras}</div>
+  <div class="fila-btns"><button class="btn-ln" data-a="pausar">${S.pausada ? 'Seguir' : 'Pausar'}</button><button class="btn-ln" data-a="pedirFin">Terminar</button></div>
+  ${S.confirmar ? `<div class="hoja">${S.pideDescarte ? `
+    <p style="font-size:20px;font-weight:700">¿Descartar la sesión?</p><p style="font-size:16px;line-height:1.4">No se guarda nada de esta sesión.</p>
+    <div class="fila-btns" style="margin-top:12px"><button class="btn-sec" data-a="cancelarDescarte">Volver</button><button class="btn-prim" data-a="descartar">Descartar</button></div>`
+    : `<p style="font-size:20px;font-weight:700">¿Terminar la sesión?</p><p style="font-size:16px;line-height:1.4">Lo que hiciste hasta ahora se guarda.</p>
+    <div class="fila-btns" style="margin-top:12px"><button class="btn-sec" data-a="seguir">Seguir</button><button class="btn-prim" data-a="terminarSesion">Terminar</button></div>
+    <button class="tab" style="flex:none;height:40px;margin-top:4px" data-a="pedirDescarte">Descartar sesión</button>`}</div>` : ''}`;
+}
+function vistaResumen() {
+  const conKm = S.kmHechos !== null;
+  return `<h1>${S.parcial ? 'Lo que hiciste quedó guardado.' : 'Terminaste. Buena, Vale.'}</h1>
+  <div style="display:flex;gap:32px;margin-top:24px">
+    <div><div class="num" style="font-size:72px">${S.minHechos}</div><div style="font-size:17px;font-weight:600">min</div></div>
+    ${conKm ? `<div><div class="num" style="font-size:72px">${S.kmHechos}</div><div style="font-size:17px;font-weight:600">km</div></div>` : ''}
+  </div>
+  ${conKm && S.ruta.length > 1 ? `<div style="margin-top:24px;height:240px;border-radius:16px;background:var(--tartan);padding:0;overflow:hidden">${mapaSvg(342, 240, '#FFFFFF', 8)}</div>` : ''}
+  ${!conKm ? `<p style="margin-top:24px;font-size:17px;line-height:1.5">No pudimos medir la distancia de esta sesión.</p>` : ''}
+  ${S.logroNuevo ? `<p style="margin-top:20px;font-size:17px;line-height:1.5"><strong>Volví.</strong> Completaste tu primera sesión.</p>` : ''}
+  <div class="grow"></div>
+  <button class="btn-main" data-a="irTarjeta">Compartir</button>
+  <button class="btn-sec" style="margin-top:12px;width:100%" data-a="irFuerza">Hacer 5 min de fuerza</button>
+  <button class="tab" style="margin-top:8px;flex:none" data-a="volverHoy">Volver a Hoy</button>`;
+}
+function vistaFuerza() {
+  const ej = EJERCICIOS[Math.min(S.fz, EJERCICIOS.length - 1)], next = EJERCICIOS[Math.min(S.fz + 1, EJERCICIOS.length - 1)];
+  const etiqueta = S.fzTerminada ? 'Fuerza · listo' : S.fzDesc ? 'Fuerza · descanso' : `Fuerza · ${S.fz + 1} de ${EJERCICIOS.length}`;
+  const nombre = S.fzTerminada ? 'Listo' : S.fzDesc ? 'Descanso' : ej.n;
+  const descrip = S.fzTerminada ? `Hiciste los ${EJERCICIOS.length} ejercicios. Buena, Vale.` : S.fzDesc ? `Sigue con ${next.n}.` : ej.d;
+  return `<p class="sec">${etiqueta}</p>
+  <h1 style="margin-top:8px">${nombre}</h1>
+  <p style="margin-top:12px;font-size:17px;line-height:1.5">${descrip}</p>
+  <div class="grow" style="display:flex;align-items:center;justify-content:center"><div class="num" style="font-size:136px">${fmt(S.fzMs)}</div></div>
+  <p style="margin-bottom:16px;font-size:15px;line-height:1.4;color:var(--gris)">Si sientes fuga, pesadez o dolor, para y consulta con tu matrona o fisioterapeuta de suelo pélvico.</p>
+  <div class="fila-btns"><button class="btn-sec" data-a="fzPausar">${S.fzPausada ? 'Seguir' : 'Pausar'}</button><button class="btn-main" style="flex:1" data-a="volverResumen">Terminar</button></div>`;
+}
+function vistaTarjeta() {
+  const conKm = S.kmHechos !== null;
+  return `<div class="grow" style="display:flex;flex-direction:column;align-items:center;justify-content:center">
+    <div class="tarjeta">
+      <div style="position:absolute;left:0;right:0;top:33%;height:2px;background:#FFFFFF"></div>
+      <div style="position:absolute;left:0;right:0;top:66%;height:2px;background:#FFFFFF"></div>
+      <div style="position:absolute;left:0;top:0;right:0;bottom:0;padding:9%">${conKm ? mapaSvg(300, 400, '#FFFFFF', 9) : ''}</div>
+      <div style="position:absolute;left:8%;top:6%;right:8%">
+        <p style="font-size:15px;font-weight:600">${S.historial[0] ? S.historial[0].fecha : ''} · Sesión ${S.historial.length} de 24</p>
+      </div>
+      <div style="position:absolute;left:8%;bottom:8%;right:8%">
+        <div style="display:flex;gap:18px;align-items:flex-end">
+          <div><div class="num" style="font-size:64px">${S.minHechos}</div><div style="font-size:15px;font-weight:700">min</div></div>
+          ${conKm ? `<div><div class="num" style="font-size:64px">${S.kmHechos}</div><div style="font-size:15px;font-weight:700">km</div></div>` : ''}
+        </div>
+        <p style="margin-top:10px;font-size:14px;font-weight:700">Nomi Run</p>
+      </div>
+    </div>
+  </div>
+  <button class="btn-main" data-a="compartir">Compartir</button>
+  <button class="tab" style="margin-top:8px;flex:none" data-a="volverResumen">Volver</button>`;
+}
+function vistaAvance() {
+  const hechas = S.historial.length;
+  const marcas = Array.from({ length: 24 }, (_, i) => `<div class="marca" data-hecha="${i < hechas}"></div>`).join('');
+  const historial = S.historial.map((h, i) => `<div class="fila"><span>${h.fecha} · ${h.min} min</span><span>${h.km} km · <button class="enlace" data-a="borrar" data-v="${i}">Borrar</button></span></div>`).join('');
+  return `<h1>Avance</h1>
+  <div style="display:flex;flex-direction:column;gap:8px;margin-top:16px">
+    <p class="sec">Nivel de inicio</p>
+    <div style="display:flex;gap:8px">
+      <button class="tab" data-sel="${S.nivel === 'volver'}" data-a="nivel" data-v="volver">Volver a correr</button>
+      <button class="tab" data-sel="${S.nivel === 'retomar'}" data-a="nivel" data-v="retomar">Retomar</button>
+    </div>
+  </div>
+  <div style="flex:1;overflow-y:auto;margin-top:24px;display:flex;flex-direction:column;gap:28px;padding-bottom:12px">
+    ${hechas === 0 ? `<p style="font-size:17px;line-height:1.5">Aquí vas a ver tu camino a los 5 km. Empieza con tu primera sesión.</p>` : `<p style="font-size:17px;font-weight:600">Llevas ${hechas} de 24 sesiones.</p>`}
+    <div><div class="lane"><div class="linea"></div>${marcas}</div><p style="margin-top:12px;text-align:right;font-size:15px;font-weight:700">Meta: 5 km</p></div>
+    <div style="display:flex;flex-direction:column;gap:14px"><p class="sec">Logros</p>
+      ${logros().map((l) => `<div class="logro" data-ganado="${l.ganado}"><span class="nom">${l.nombre}</span><span class="cond">${l.condicion}</span></div>`).join('')}</div>
+    <div><p class="sec" style="margin-bottom:6px">Sesiones</p>${historial || '<p class="cond">Sin sesiones todavía.</p>'}</div>
+    <div style="display:flex;gap:12px;justify-content:center"><button class="enlace" data-a="datosPrueba">Cargar datos de prueba</button><button class="enlace" data-a="borrarTodo">Borrar todo</button></div>
+  </div>
+  <nav style="display:flex;gap:8px;margin-top:12px"><button class="tab" data-sel="false" data-a="irHoy">Hoy</button><button class="tab" data-sel="true" data-a="irAvance">Avance</button></nav>`;
+}
+
+function faseActual() {
+  if (S.pantalla === 'portada') return 'portada';
+  if (S.pantalla === 'hoy' || S.pantalla === 'avance' || S.pantalla === 'tarjeta') return 'hoy';
+  if (S.pantalla === 'fuerza') return 'hoy';
+  if (S.fin) return 'hoy';
+  const p = plan(S.minutos, S.nivel, S.historial.length);
+  return p[Math.min(S.bloque, p.length - 1)].f;
+}
+let ultimo = '';
+function render() {
+  let html;
+  if (S.pantalla === 'portada') html = vistaPortada();
+  else if (S.pantalla === 'hoy') html = vistaHoy();
+  else if (S.pantalla === 'avance') html = vistaAvance();
+  else if (S.pantalla === 'tarjeta') html = vistaTarjeta();
+  else if (S.pantalla === 'fuerza') html = vistaFuerza();
+  else if (S.fin) html = vistaResumen();
+  else html = vistaSesion();
+  const fase = faseActual();
+  $app.dataset.fase = fase;
+  if (html !== ultimo) { $app.innerHTML = html; ultimo = html; }
+}
+render();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
